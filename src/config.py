@@ -29,7 +29,7 @@ class ModelProfile:
 MODEL_PROFILES: dict[str, ModelProfile] = {
     "fast": ModelProfile(
         name="fast",
-        filename="ggml-small-q5_0.bin",
+        filename="ggml-small-q5_1.bin",
         estimated_ram_mb=600,
         description="Safe default for ~2.5 GB free RAM; fastest on dual-core CPU.",
     ),
@@ -82,7 +82,9 @@ def resolve_whisper_bin(explicit_path: str | None = None) -> Path:
 
     local_candidates = (
         DEFAULT_BIN_DIR / "whisper-cli.exe",
+        DEFAULT_BIN_DIR / "Release" / "whisper-cli.exe",
         DEFAULT_BIN_DIR / "main.exe",
+        DEFAULT_BIN_DIR / "Release" / "main.exe",
         DEFAULT_BIN_DIR / "whisper-cli",
     )
     for candidate in local_candidates:
