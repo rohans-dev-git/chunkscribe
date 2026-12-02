@@ -1,0 +1,82 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local binaries & models (never push large binaries or weights)
+bin/**
+!bin/
+!bin/whisper/
+!bin/whisper/.gitkeep
+
+models/**
+!models/
+!models/.gitkeep
+
+# Runtime checkpoints, temp audio, and generated transcripts
+work/**
+!work/
+!work/.gitkeep
+
+output/**
+!output/
+!output/.gitkeep
+
+# Safety nets for accidentally dropped binaries, archives, weights, or media
+*.exe
+*.dll
+*.so
+*.dylib
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+*.bin
+*.gguf
+*.onnx
+*.pt
+*.pth
+
+# Video & audio media files
+*.mp4
+*.mkv
+*.webm
+*.avi
+*.mov
+*.flv
+*.wmv
+*.m4v
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.aac
+*.opus
+
+# Logs, temp files, and local secrets
+*.log
+*.tmp
+*.jsonl
+.env
+.env.*
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

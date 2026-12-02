@@ -1,0 +1,11 @@
+# Core Pipeline Requirements
+# --------------------------
+# This pipeline intentionally uses ONLY the Python 3.11+ standard library
+# (zero PyTorch, NumPy, Pandas, or third-party pip packages) so the orchestrator
+# stays under ~40-60 MB RAM on low-memory CPU-only Windows machines.
+#
+# External system binaries required (not pip-installable):
+#   1. FFmpeg & FFprobe (e.g. `choco install ffmpeg`)
+#   2. whisper.cpp Windows x64 prebuilt release (`bin/whisper/whisper-cli.exe`)
+#   3. Quantized GGML Whisper model (e.g. `models/ggml-small-q5_0.bin`)
+#   4. Silero VAD GGML model (e.g. `models/ggml-silero-v5.1.2.bin`)
