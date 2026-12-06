@@ -53,9 +53,9 @@ def _parse_formats(raw: str) -> tuple[str, ...]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m src",
+        prog="python -m chunkscribe",
         description=(
-            "Low-RAM, CPU-only video-to-text transcription pipeline using FFmpeg + "
+            "chunkscribe: low-RAM, CPU-only video-to-text transcription using FFmpeg + "
             "whisper.cpp with disk-backed JSONL checkpointing."
         ),
     )

@@ -1,4 +1,4 @@
-# Local CPU-Only Video-to-Text Pipeline — Windows Implementation Plan
+# chunkscribe — Windows Implementation Plan
 
 ## 1. Machine & Environment Analysis
 
@@ -88,7 +88,7 @@ c:\Users\Administrator\Desktop\projects\
 │   ├── ggml-small-q5_0.bin
 │   ├── ggml-large-v3-turbo-q5_0.bin   # Optional high-accuracy profile
 │   └── ggml-silero-v5.1.2.bin         # Silero VAD model for whisper.cpp
-├── src\
+├── chunkscribe\
 │   ├── __init__.py
 │   ├── cli.py                  # Entry point & CLI argument parser
 │   ├── config.py               # Model profiles, defaults, Windows paths
@@ -131,7 +131,7 @@ Before writing orchestrator code, validate the exact commands on a real 10-minut
 4. Optionally repeat with `large-v3-turbo-q5_0` to verify whether it stays safely below 1.8 GB on this 8 GB machine.
 
 ### Phase 2: Core Python Orchestrator (Stdlib Only)
-Implement the modular Python package under `src\` with **zero third-party pip dependencies**:
+Implement the modular Python package under `chunkscribe\` with **zero third-party pip dependencies**:
 1. **`config.py`**: Define model presets (`fast` = `small-q5_0`, `balanced` = `medium-q5_0`, `accurate` = `large-v3-turbo-q5_0`), default chunk length (`600s`), overlap (`2.5s`), threads (`2`), and language mode (`auto-lock` vs `per-chunk`).
 2. **`media.py`**:
    * `probe_duration(video_path)` using `ffprobe -v error -show_entries format=duration -of json`.
@@ -152,7 +152,7 @@ Implement the modular Python package under `src\` with **zero third-party pip de
 6. **`cli.py`**:
    * Clean CLI interface, e.g.:
      ```powershell
-     python -m src.cli "path\to\video.mp4" --profile fast --lang auto-lock --formats txt,srt
+     python -m chunkscribe "path\to\video.mp4" --profile fast --lang auto-lock --formats txt,srt
      ```
 
 ### Phase 3: Windows Reliability & Usability Polish

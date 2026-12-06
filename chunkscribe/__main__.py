@@ -1,4 +1,4 @@
-"""Allow running the package via `python -m src`."""
+"""Allow running the package via `python -m chunkscribe`."""
 
 from .cli import main
 
