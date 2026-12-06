@@ -2,7 +2,7 @@
 
 ## 1. Current State (What Already Works)
 
-The pipeline does **not** filter by file extension. `probe_media()` and `extract_chunk_wav()` in `src/media.py` pass any file straight to FFmpeg, so a "clean" `.mkv` or `.webm` (single audio track, proper duration header, seek index present) **already transcribes today**.
+The pipeline does **not** filter by file extension. `probe_media()` and `extract_chunk_wav()` in `chunkscribe/media.py` pass any file straight to FFmpeg, so a "clean" `.mkv` or `.webm` (single audio track, proper duration header, seek index present) **already transcribes today**.
 
 Your FFmpeg 9.1 (gyan.dev essentials build) can already decode the usual audio codecs in these containers: Opus, Vorbis, AAC, AC3/E-AC3, FLAC, MP3, DTS.
 
@@ -27,7 +27,7 @@ So the job isn't adding a decoder. It's **handling the container quirks that mak
 
 ## 3. Proposed Changes
 
-### 3.1 `src/media.py`: stronger probing (G1, G3, G5)
+### 3.1 `chunkscribe/media.py`: stronger probing (G1, G3, G5)
 - Expand `MediaInfo` to:
   ```text
   duration_sec, start_time_sec, container (format_name),
@@ -43,7 +43,7 @@ So the job isn't adding a decoder. It's **handling the container quirks that mak
   4. **Last resort:** a fast scan with `ffprobe -select_streams a:N -show_entries packet=pts_time -read_intervals "%+#1"` from the end, or a full `ffmpeg -i ... -map 0:a:N -f null -` pass parsing the final `time=`. Slow (reads the whole file once) but light on RAM (~40–80 MB); prints a warning first.
 - **Seekability check (G2):** for `matroska,webm`, run a cheap probe seek (`ffprobe -read_intervals <mid>%+1`) and time it. Slow or failed → `seekable=False`.
 
-### 3.2 `src/media.py`: audio track selection (G3)
+### 3.2 `chunkscribe/media.py`: audio track selection (G3)
 - New `select_audio_stream(info, track=None, lang=None) -> AudioStream`, priority:
   1. `--audio-track N` (0-based index *among audio streams*, same as FFmpeg's `0:a:N`)
   2. `--audio-lang xx` (match the ISO-639-1/2 language tag, e.g. `en`/`eng`, `hi`/`hin`, `ja`/`jpn`)
@@ -52,7 +52,7 @@ So the job isn't adding a decoder. It's **handling the container quirks that mak
 - `extract_chunk_wav()` adds an explicit `-map 0:a:<N>` so FFmpeg stops auto-picking.
 - Selected track is saved in `state.json`. Resuming with a *different* track raises an error (like a chunk-setting mismatch does now) unless `--force-restart` is passed.
 
-### 3.3 `src/media.py`: non-seekable WebM/MKV strategy (G2, G7)
+### 3.3 `chunkscribe/media.py`: non-seekable WebM/MKV strategy (G2, G7)
 Two modes, chosen automatically:
 
 | Mode | When | How | Cost |
@@ -71,7 +71,7 @@ Two modes, chosen automatically:
 - Keep `-ac 1` by default (fast, fine for most content).
 - Add an opt-in `--dialog-boost` flag for 5.1/7.1 sources: `-af "pan=mono|c0=0.5*FC+0.25*FL+0.25*FR"` (center-weighted), applied only when `channels >= 6`.
 
-### 3.6 `src/cli.py`: new flags and UX (G4)
+### 3.6 `chunkscribe/cli.py`: new flags and UX (G4)
 ```text
 --list-tracks          Print audio tracks (index, codec, channels, language, title, default) and exit
 --audio-track N        Pick audio stream N (0-based among audio streams)
@@ -83,7 +83,7 @@ Two modes, chosen automatically:
 - If there's more than one audio track and the user gave neither `--audio-track` nor `--audio-lang`, print a one-line notice listing the tracks and which one was auto-selected.
 - **Optional input extension guard:** warn (don't block) on unknown extensions. Known list: `.mp4 .m4v .mov .mkv .mka .webm .avi .flv .ts .wav .mp3 .m4a .flac .ogg .opus`.
 
-### 3.7 `src/checkpoint.py`
+### 3.7 `chunkscribe/checkpoint.py`
 - `JobState` gains `audio_stream_index`, `container`, `seek_mode`, `start_time_sec`.
 - Compatibility check also compares `audio_stream_index`.
 - `cleanup_temp()` leaves `audio.mka` alone. A new `delete_remux()` removes it on finish or `--clean-work`.
@@ -98,10 +98,10 @@ Two modes, chosen automatically:
 
 | File | Change |
 |------|--------|
-| `src/media.py` | `AudioStream` dataclass, richer `probe_media()`, duration fallback chain, seekability probe, `select_audio_stream()`, `remux_audio_track()`, `-map` and error-tolerant flags in `extract_chunk_wav()`, optional dialog-boost filter |
-| `src/cli.py` | New flags, `--list-tracks` early exit, banner info, remux step before the chunk loop, last-chunk tolerance |
-| `src/checkpoint.py` | New `JobState` fields, compatibility check, remux file lifecycle |
-| `src/config.py` | New `PipelineConfig` fields (`audio_track`, `audio_lang`, `force_remux`, `dialog_boost`), `KNOWN_MEDIA_EXTENSIONS` |
+| `chunkscribe/media.py` | `AudioStream` dataclass, richer `probe_media()`, duration fallback chain, seekability probe, `select_audio_stream()`, `remux_audio_track()`, `-map` and error-tolerant flags in `extract_chunk_wav()`, optional dialog-boost filter |
+| `chunkscribe/cli.py` | New flags, `--list-tracks` early exit, banner info, remux step before the chunk loop, last-chunk tolerance |
+| `chunkscribe/checkpoint.py` | New `JobState` fields, compatibility check, remux file lifecycle |
+| `chunkscribe/config.py` | New `PipelineConfig` fields (`audio_track`, `audio_lang`, `force_remux`, `dialog_boost`), `KNOWN_MEDIA_EXTENSIONS` |
 | `README.md` | MKV/WebM usage section |
 | `tests/` *(new, stdlib `unittest`)* | Pure-logic tests that need no FFmpeg: duration-tag parsing, track selection priority, chunk plan with `start_time`, last-chunk tolerance |
 
