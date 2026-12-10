@@ -14,14 +14,24 @@ from .checkpoint import CheckpointStore, compute_job_id
 from .config import (
     DEFAULT_OUTPUT_DIR,
     DEFAULT_WORK_DIR,
+    KNOWN_MEDIA_EXTENSIONS,
     MODEL_PROFILES,
     SUPPORTED_FORMATS,
     PipelineConfig,
+    is_known_media_file,
     resolve_model_path,
     resolve_vad_model_path,
     resolve_whisper_bin,
 )
-from .media import extract_chunk_wav, plan_chunks, probe_media
+from .media import (
+    extract_audio_mka,
+    extract_chunk_wav,
+    format_audio_stream,
+    plan_chunks,
+    probe_media,
+    scan_duration_ffmpeg,
+    select_audio_stream,
+)
 from .stt import run_whisper_chunk
 from .win_utils import KeepAwake, configure_utf8_stdio, terminate_process
 
@@ -179,6 +189,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip transcription and re-assemble outputs from an existing checkpoint.",
     )
     parser.add_argument(
+        "--list-tracks",
+        action="store_true",
+        help="List audio tracks in the input file and exit.",
+    )
+    parser.add_argument(
+        "--audio-track",
+        type=int,
+        default=None,
+        help="0-based audio track index to transcribe (default: default-flagged or track 0).",
+    )
+    parser.add_argument(
+        "--remux-audio",
+        action="store_true",
+        help="Force one-time .mka audio extraction before chunking even when duration is present.",
+    )
+    parser.add_argument(
+        "--allow-unknown-ext",
+        action="store_true",
+        help="Bypass the known video/audio file extension regex check.",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -195,6 +226,8 @@ def _config_from_args(args: argparse.Namespace) -> PipelineConfig:
         raise ValueError("--threads must be >= 1.")
     if args.beam_size < 1:
         raise ValueError("--beam-size must be >= 1.")
+    if args.audio_track is not None and args.audio_track < 0:
+        raise ValueError("--audio-track must be >= 0.")
 
     return PipelineConfig(
         input_path=args.input.expanduser().resolve(),
@@ -218,6 +251,10 @@ def _config_from_args(args: argparse.Namespace) -> PipelineConfig:
         force_restart=args.force_restart,
         clean_work=args.clean_work,
         assemble_only=args.assemble_only,
+        audio_track=args.audio_track,
+        force_remux=args.remux_audio,
+        allow_unknown_ext=args.allow_unknown_ext,
+        list_tracks=args.list_tracks,
     )
 
 
@@ -225,16 +262,28 @@ def _validate_environment(cfg: PipelineConfig) -> None:
     if not cfg.input_path.is_file():
         raise FileNotFoundError(f"Input file not found: {cfg.input_path}")
 
+    if not cfg.allow_unknown_ext and not is_known_media_file(cfg.input_path):
+        supported = ", ".join(f".{ext}" for ext in KNOWN_MEDIA_EXTENSIONS)
+        raise ValueError(
+            f"Unsupported file type '{cfg.input_path.suffix or '<none>'}' for '{cfg.input_path.name}'.\n"
+            f"Supported extensions: {supported}\n"
+            "Pass --allow-unknown-ext to bypass this check."
+        )
+
     if cfg.assemble_only:
+        return
+
+    if shutil.which(cfg.ffprobe_bin) is None:
+        raise FileNotFoundError(
+            "FFprobe not found on PATH. Install FFmpeg on Windows via: choco install ffmpeg -y"
+        )
+
+    if cfg.list_tracks:
         return
 
     if shutil.which(cfg.ffmpeg_bin) is None:
         raise FileNotFoundError(
             "FFmpeg not found on PATH. Install it on Windows via: choco install ffmpeg -y"
-        )
-    if shutil.which(cfg.ffprobe_bin) is None:
-        raise FileNotFoundError(
-            "FFprobe not found on PATH. Install FFmpeg on Windows via: choco install ffmpeg -y"
         )
     if not cfg.whisper_bin.is_file():
         raise FileNotFoundError(
@@ -282,35 +331,35 @@ def run_pipeline(cfg: PipelineConfig) -> int:
         return 0
 
     media_info = probe_media(cfg.input_path, ffprobe_bin=cfg.ffprobe_bin)
+    if cfg.list_tracks:
+        dur_str = (
+            _format_duration(media_info.duration_sec)
+            if media_info.duration_sec is not None
+            else "N/A (auto .mka extraction will be used)"
+        )
+        print(f"File       : {cfg.input_path.name}")
+        print(f"Container  : {media_info.container or 'unknown'} | Duration: {dur_str}")
+        if not media_info.audio_streams:
+            print("Audio      : none")
+            return 1
+        print("Audio tracks:")
+        for stream in media_info.audio_streams:
+            print(f"  {format_audio_stream(stream)}")
+        return 0
+
     if not media_info.has_audio:
         raise RuntimeError(f"Input file contains no audio stream: {cfg.input_path}")
 
-    chunks = plan_chunks(
-        total_duration_sec=media_info.duration_sec,
-        chunk_duration_sec=cfg.chunk_duration_sec,
-        overlap_sec=cfg.overlap_sec,
+    selected_stream = select_audio_stream(media_info, cfg.audio_track)
+    duration_sec = (
+        media_info.duration_sec
+        if media_info.duration_sec is not None
+        else selected_stream.duration_sec
     )
-    state, resumed = store.load_or_create(
-        input_path=cfg.input_path,
-        duration_sec=media_info.duration_sec,
-        chunk_duration_sec=cfg.chunk_duration_sec,
-        overlap_sec=cfg.overlap_sec,
-        total_chunks=len(chunks),
-        model_name=cfg.model_path.name,
-        language_mode=cfg.language_mode,
-        force_restart=cfg.force_restart,
-    )
+    needs_mka = (duration_sec is None) or cfg.force_remux
 
-    print(f"Input      : {cfg.input_path.name} ({_format_duration(media_info.duration_sec)})")
-    print(f"Job ID     : {job_id} ({'RESUMED' if resumed else 'NEW'})")
-    print(f"Model      : {cfg.model_path.name} | Threads: {cfg.threads} | Beam: {cfg.beam_size}")
-    print(
-        f"VAD        : {cfg.vad_model_path.name if cfg.vad_model_path else 'disabled (no VAD model found)'}"
-    )
-    print(
-        f"Chunks     : {len(chunks)} total "
-        f"({len(state.completed_chunks)} done, {len(chunks) - len(state.completed_chunks)} remaining)"
-    )
+    if cfg.force_restart:
+        store.reset()
 
     active_proc: list[subprocess.Popen[str] | None] = [None]
 
@@ -321,10 +370,97 @@ def run_pipeline(cfg: PipelineConfig) -> int:
         active_proc[0] = None
 
     chunk_times: list[float] = []
-    completed_set = set(state.completed_chunks)
 
     try:
         with KeepAwake(enabled=cfg.keep_awake):
+            if needs_mka:
+                store.prepare_dirs()
+                if store.remux_path.is_file() and store.remux_path.stat().st_size > 0:
+                    print(f"Prep       : Reusing existing audio remux ({store.remux_path.name})", flush=True)
+                else:
+                    reason = (
+                        "Duration missing in container"
+                        if duration_sec is None
+                        else "--remux-audio requested"
+                    )
+                    print(
+                        f"Prep       : {reason} — extracting audio to {store.remux_path.name} ...",
+                        flush=True,
+                    )
+                    extract_audio_mka(
+                        input_path=cfg.input_path,
+                        out_mka=store.remux_path,
+                        audio_stream_index=selected_stream.audio_index,
+                        ffmpeg_bin=cfg.ffmpeg_bin,
+                        below_normal=cfg.below_normal_priority,
+                        on_proc_start=_on_start,
+                        on_proc_end=_on_end,
+                    )
+
+                remux_info = probe_media(store.remux_path, ffprobe_bin=cfg.ffprobe_bin)
+                duration_sec = remux_info.duration_sec
+                if duration_sec is None:
+                    print("Prep       : Scanning audio length via FFmpeg ...", flush=True)
+                    duration_sec = scan_duration_ffmpeg(
+                        store.remux_path,
+                        audio_stream_index=0,
+                        ffmpeg_bin=cfg.ffmpeg_bin,
+                        below_normal=cfg.below_normal_priority,
+                        on_proc_start=_on_start,
+                        on_proc_end=_on_end,
+                    )
+                if duration_sec is None:
+                    raise RuntimeError(
+                        f"Could not determine audio duration for '{cfg.input_path}' even after .mka extraction."
+                    )
+                chunk_source_path = store.remux_path
+                source_audio_index = 0
+            else:
+                chunk_source_path = cfg.input_path
+                source_audio_index = selected_stream.audio_index
+
+            chunks = plan_chunks(
+                total_duration_sec=duration_sec,
+                chunk_duration_sec=cfg.chunk_duration_sec,
+                overlap_sec=cfg.overlap_sec,
+            )
+            state, resumed = store.load_or_create(
+                input_path=cfg.input_path,
+                duration_sec=duration_sec,
+                chunk_duration_sec=cfg.chunk_duration_sec,
+                overlap_sec=cfg.overlap_sec,
+                total_chunks=len(chunks),
+                model_name=cfg.model_path.name,
+                language_mode=cfg.language_mode,
+                audio_stream_index=selected_stream.audio_index,
+                used_mka_remux=needs_mka,
+                force_restart=False,
+            )
+
+            print(f"Input      : {cfg.input_path.name} ({_format_duration(duration_sec)})")
+            print(
+                f"Audio      : {format_audio_stream(selected_stream)} | "
+                f"Source: {'audio.mka (auto-extracted)' if needs_mka else 'direct'}"
+            )
+            if len(media_info.audio_streams) > 1 and cfg.audio_track is None:
+                print(
+                    f"Notice     : {len(media_info.audio_streams)} audio tracks found; "
+                    f"auto-selected #{selected_stream.audio_index} (use --list-tracks / --audio-track to change)."
+                )
+            print(f"Job ID     : {job_id} ({'RESUMED' if resumed else 'NEW'})")
+            print(
+                f"Model      : {cfg.model_path.name} | Threads: {cfg.threads} | Beam: {cfg.beam_size}"
+            )
+            print(
+                f"VAD        : {cfg.vad_model_path.name if cfg.vad_model_path else 'disabled (no VAD model found)'}"
+            )
+            print(
+                f"Chunks     : {len(chunks)} total "
+                f"({len(state.completed_chunks)} done, {len(chunks) - len(state.completed_chunks)} remaining)"
+            )
+
+            completed_set = set(state.completed_chunks)
+
             for chunk in chunks:
                 if chunk.index in completed_set:
                     continue
@@ -340,10 +476,11 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                     flush=True,
                 )
                 extract_chunk_wav(
-                    input_path=cfg.input_path,
+                    input_path=chunk_source_path,
                     chunk=chunk,
                     out_wav=temp_wav,
                     ffmpeg_bin=cfg.ffmpeg_bin,
+                    audio_stream_index=source_audio_index,
                     below_normal=cfg.below_normal_priority,
                     on_proc_start=_on_start,
                     on_proc_end=_on_end,
@@ -409,6 +546,8 @@ def run_pipeline(cfg: PipelineConfig) -> int:
     if cfg.clean_work:
         store.delete_job_dir()
         print(f"Cleaned checkpoint directory: {store.job_dir}")
+    elif needs_mka:
+        store.delete_remux()
 
     return 0
 

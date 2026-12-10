@@ -7,7 +7,7 @@ import json
 import os
 import re
 import shutil
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
@@ -40,6 +40,8 @@ class JobState:
     total_chunks: int
     model_name: str
     language_mode: str
+    audio_stream_index: int = 0
+    used_mka_remux: bool = False
     locked_language: str | None = None
     completed_chunks: list[int] = field(default_factory=list)
     created_at: str = field(
@@ -58,6 +60,7 @@ class CheckpointStore:
         self.temp_dir = self.job_dir / "temp"
         self.state_path = self.job_dir / "state.json"
         self.chunks_path = self.job_dir / "chunks.jsonl"
+        self.remux_path = self.job_dir / "audio.mka"
         self.job_id = job_id
 
     def prepare_dirs(self) -> None:
@@ -82,6 +85,18 @@ class CheckpointStore:
             except OSError:
                 pass
 
+    def delete_remux(self) -> None:
+        """Delete the intermediate audio.mka file while preserving checkpoints."""
+        for candidate in (
+            self.remux_path,
+            self.remux_path.with_name(f"{self.remux_path.stem}.tmp{self.remux_path.suffix}"),
+        ):
+            if candidate.exists():
+                try:
+                    candidate.unlink()
+                except OSError:
+                    pass
+
     def delete_job_dir(self) -> None:
         if self.job_dir.exists():
             shutil.rmtree(self.job_dir, ignore_errors=True)
@@ -90,7 +105,9 @@ class CheckpointStore:
         if not self.state_path.is_file():
             return None
         data = json.loads(self.state_path.read_text(encoding="utf-8"))
-        return JobState(**data)
+        valid_keys = {f.name for f in fields(JobState)}
+        filtered = {k: v for k, v in data.items() if k in valid_keys}
+        return JobState(**filtered)
 
     def save_state(self, state: JobState) -> None:
         """Atomically write state.json via temp file + os.replace."""
@@ -114,6 +131,8 @@ class CheckpointStore:
         total_chunks: int,
         model_name: str,
         language_mode: str,
+        audio_stream_index: int = 0,
+        used_mka_remux: bool = False,
         force_restart: bool = False,
     ) -> tuple[JobState, bool]:
         """Load an existing compatible checkpoint or initialize a new one.
@@ -129,14 +148,16 @@ class CheckpointStore:
                     abs(existing.chunk_duration_sec - chunk_duration_sec) < 1e-3
                     and abs(existing.overlap_sec - overlap_sec) < 1e-3
                     and existing.total_chunks == total_chunks
+                    and existing.audio_stream_index == audio_stream_index
                 )
                 if compatible:
                     self.prepare_dirs()
                     self.cleanup_temp()
                     return existing, True
                 raise RuntimeError(
-                    f"Existing checkpoint at '{self.job_dir}' used different chunk settings "
-                    f"(chunk={existing.chunk_duration_sec}s, overlap={existing.overlap_sec}s). "
+                    f"Existing checkpoint at '{self.job_dir}' used different settings "
+                    f"(chunk={existing.chunk_duration_sec}s, overlap={existing.overlap_sec}s, "
+                    f"audio_track={existing.audio_stream_index}). "
                     f"Re-run with matching settings or pass --force-restart."
                 )
 
@@ -150,6 +171,8 @@ class CheckpointStore:
             total_chunks=total_chunks,
             model_name=model_name,
             language_mode=language_mode,
+            audio_stream_index=audio_stream_index,
+            used_mka_remux=used_mka_remux,
         )
         self.save_state(state)
         return state, False
