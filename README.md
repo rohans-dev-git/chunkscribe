@@ -46,8 +46,16 @@ python -m chunkscribe "path\to\video.mp4" --profile accurate --lang per-chunk --
 # Re-export formats from an existing checkpoint without re-running STT
 python -m chunkscribe "path\to\video.mp4" --assemble-only --formats txt,srt,vtt
 
+# Inspect audio tracks in a multi-track .mkv and transcribe a specific track
+python -m chunkscribe "path\to\movie.mkv" --list-tracks
+python -m chunkscribe "path\to\movie.mkv" --audio-track 1 --formats txt,srt
+
 # All options
 python -m chunkscribe --help
 ```
+
+### Supported Formats & Automatic `.mka` Handling
+- **Known media extensions** are validated upfront via regex (`.mp4`, `.mkv`, `.webm`, `.mov`, `.avi`, `.mka`, `.wav`, `.mp3`, `.m4a`, `.flac`, `.ogg`, `.opus`, etc.; pass `--allow-unknown-ext` to override).
+- **Direct vs. automatic `.mka` extraction:** if `ffprobe` finds the audio duration, transcription starts directly. If duration is missing (common in browser/OBS `.webm` recordings), `chunkscribe` automatically extracts a seekable `work/<job>/audio.mka` (lossless stream copy) and continues directly into transcription in the same command, then removes `audio.mka` after final assembly.
 
 Press `Ctrl+C` at any time to stop safely. Re-running the same command resumes automatically from the last completed chunk.

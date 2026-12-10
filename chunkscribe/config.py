@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,46 @@ DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "output"
 
 DEFAULT_VAD_MODEL_FILENAME = "ggml-silero-v5.1.2.bin"
 SUPPORTED_FORMATS = ("txt", "srt", "vtt")
+
+KNOWN_VIDEO_EXTENSIONS = (
+    "mp4",
+    "m4v",
+    "mov",
+    "mkv",
+    "webm",
+    "avi",
+    "flv",
+    "wmv",
+    "ts",
+    "m2ts",
+    "mpeg",
+    "mpg",
+    "3gp",
+    "ogv",
+)
+KNOWN_AUDIO_EXTENSIONS = (
+    "mka",
+    "wav",
+    "mp3",
+    "m4a",
+    "flac",
+    "ogg",
+    "opus",
+    "aac",
+    "wma",
+    "amr",
+    "aiff",
+)
+KNOWN_MEDIA_EXTENSIONS = KNOWN_VIDEO_EXTENSIONS + KNOWN_AUDIO_EXTENSIONS
+KNOWN_MEDIA_EXT_RE = re.compile(
+    r"\.(" + "|".join(KNOWN_MEDIA_EXTENSIONS) + r")$",
+    re.IGNORECASE,
+)
+
+
+def is_known_media_file(path: Path) -> bool:
+    """Return True if the filename ends with a known video or audio extension."""
+    return bool(KNOWN_MEDIA_EXT_RE.search(path.name))
 
 
 @dataclass(frozen=True)
@@ -73,6 +114,10 @@ class PipelineConfig:
     force_restart: bool = False
     clean_work: bool = False
     assemble_only: bool = False
+    audio_track: int | None = None
+    force_remux: bool = False
+    allow_unknown_ext: bool = False
+    list_tracks: bool = False
 
 
 def resolve_whisper_bin(explicit_path: str | None = None) -> Path:
