@@ -186,6 +186,78 @@ class TestPipelineRouting(unittest.TestCase):
             self.assertTrue(txt_out.is_file())
             self.assertIn("Hello from webm.", txt_out.read_text(encoding="utf-8"))
 
+    def test_plan_chunks_folds_tiny_trailing_sliver(self) -> None:
+        # 602.0s with 600s chunks -> 2s tail folded into chunk 0
+        chunks = media.plan_chunks(602.0, chunk_duration_sec=600.0, overlap_sec=2.5)
+        self.assertEqual(len(chunks), 1)
+        self.assertAlmostEqual(chunks[0].duration_sec, 602.0)
+
+        # 610.0s with 600s chunks -> 10s tail stays a separate chunk
+        chunks_two = media.plan_chunks(610.0, chunk_duration_sec=600.0, overlap_sec=2.5)
+        self.assertEqual(len(chunks_two), 2)
+
+        # Very short 3s video -> still 1 chunk
+        short = media.plan_chunks(3.0, chunk_duration_sec=600.0, overlap_sec=2.5)
+        self.assertEqual(len(short), 1)
+        self.assertAlmostEqual(short[0].duration_sec, 3.0)
+
+    def test_final_empty_audio_chunk_completes_gracefully(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            vid = tmp / "tail_eof.mp4"
+            vid.write_bytes(b"fake mp4")
+            cfg = self._make_cfg(tmp, vid)
+
+            stream = media.AudioStream(0, 1, "aac", 2, 48000, "en", None, True, 80.0)
+            info = media.MediaInfo(80.0, True, "aac", "mov,mp4", (stream,))
+            fake_stt = TranscriptionResult(
+                segments=[Segment(0.0, 4.0, "First chunk transcript.")],
+                detected_language="en",
+                elapsed_sec=0.5,
+            )
+
+            # Chunk 0 succeeds; Chunk 1 (final) hits EmptyAudioChunkError
+            def _extract_side_effect(**kwargs: object) -> Path:
+                chunk = kwargs["chunk"]
+                if chunk.index == 1:
+                    raise media.EmptyAudioChunkError("empty tail wav")
+                return kwargs["out_wav"]
+
+            with (
+                mock.patch("chunkscribe.cli.shutil.which", return_value="ffmpeg"),
+                mock.patch("chunkscribe.cli.probe_media", return_value=info),
+                mock.patch("chunkscribe.cli.extract_chunk_wav", side_effect=_extract_side_effect),
+                mock.patch("chunkscribe.cli.run_whisper_chunk", return_value=fake_stt) as mock_stt,
+            ):
+                rc = cli.run_pipeline(cfg)
+
+            self.assertEqual(rc, 0)
+            mock_stt.assert_called_once()
+            txt_out = cfg.output_dir / "tail_eof.txt"
+            self.assertTrue(txt_out.is_file())
+            self.assertIn("First chunk transcript.", txt_out.read_text(encoding="utf-8"))
+
+    def test_non_final_empty_audio_chunk_still_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            vid = tmp / "mid_fail.mp4"
+            vid.write_bytes(b"fake mp4")
+            cfg = self._make_cfg(tmp, vid)
+
+            stream = media.AudioStream(0, 1, "aac", 2, 48000, "en", None, True, 80.0)
+            info = media.MediaInfo(80.0, True, "aac", "mov,mp4", (stream,))
+
+            with (
+                mock.patch("chunkscribe.cli.shutil.which", return_value="ffmpeg"),
+                mock.patch("chunkscribe.cli.probe_media", return_value=info),
+                mock.patch(
+                    "chunkscribe.cli.extract_chunk_wav",
+                    side_effect=media.EmptyAudioChunkError("empty chunk 0"),
+                ),
+            ):
+                with self.assertRaises(media.EmptyAudioChunkError):
+                    cli.run_pipeline(cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

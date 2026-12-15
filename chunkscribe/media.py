@@ -16,6 +16,10 @@ _HMS_DURATION_RE = re.compile(r"^\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)\s*$")
 _FFMPEG_TIME_RE = re.compile(r"time=(\d+):(\d{2}):(\d{2}(?:\.\d+)?)")
 
 
+class EmptyAudioChunkError(RuntimeError):
+    """Raised when FFmpeg produces an empty WAV (e.g. seek past audio EOF)."""
+
+
 @dataclass(frozen=True)
 class AudioStream:
     """Metadata for a single audio stream inside a media container."""
@@ -350,8 +354,14 @@ def plan_chunks(
     total_duration_sec: float,
     chunk_duration_sec: float = 600.0,
     overlap_sec: float = 2.5,
+    min_tail_sec: float = 5.0,
 ) -> list[ChunkSpec]:
-    """Build a deterministic sequence of chunks with leading overlap after chunk 0."""
+    """Build a deterministic sequence of chunks with leading overlap after chunk 0.
+
+    Trailing slivers shorter than `min_tail_sec` (clamped to 25% of chunk_duration_sec)
+    are folded into the previous chunk so we don't spawn an extra STT pass for a
+    sub-second tail or seek past the end of a slightly shorter audio track.
+    """
     if total_duration_sec <= 0:
         raise ValueError("total_duration_sec must be > 0")
     if chunk_duration_sec <= 0:
@@ -359,11 +369,23 @@ def plan_chunks(
     if overlap_sec < 0 or overlap_sec >= chunk_duration_sec:
         raise ValueError("overlap_sec must be >= 0 and < chunk_duration_sec")
 
+    effective_min_tail = max(0.0, min(min_tail_sec, chunk_duration_sec * 0.25))
     chunks: list[ChunkSpec] = []
     index = 0
     logical_start = 0.0
 
     while logical_start < total_duration_sec:
+        remaining_logical = total_duration_sec - logical_start
+        if chunks and remaining_logical <= effective_min_tail:
+            prev = chunks[-1]
+            chunks[-1] = ChunkSpec(
+                index=prev.index,
+                start_sec=prev.start_sec,
+                duration_sec=round(total_duration_sec - prev.start_sec, 3),
+                overlap_leading_sec=prev.overlap_leading_sec,
+            )
+            break
+
         if index == 0:
             actual_start = 0.0
             leading_overlap = 0.0
@@ -457,7 +479,7 @@ def extract_chunk_wav(
         raise RuntimeError(f"FFmpeg failed on chunk {chunk.index}: {detail}")
 
     if not out_wav.is_file() or out_wav.stat().st_size <= 44:
-        raise RuntimeError(
+        raise EmptyAudioChunkError(
             f"FFmpeg produced an empty WAV for chunk {chunk.index} at '{out_wav}'."
         )
 
