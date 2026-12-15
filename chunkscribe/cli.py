@@ -24,6 +24,7 @@ from .config import (
     resolve_whisper_bin,
 )
 from .media import (
+    EmptyAudioChunkError,
     extract_audio_mka,
     extract_chunk_wav,
     format_audio_stream,
@@ -32,7 +33,7 @@ from .media import (
     scan_duration_ffmpeg,
     select_audio_stream,
 )
-from .stt import run_whisper_chunk
+from .stt import TranscriptionResult, run_whisper_chunk
 from .win_utils import KeepAwake, configure_utf8_stdio, terminate_process
 
 
@@ -475,16 +476,35 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                     f"{_format_duration(chunk.end_sec)} ...",
                     flush=True,
                 )
-                extract_chunk_wav(
-                    input_path=chunk_source_path,
-                    chunk=chunk,
-                    out_wav=temp_wav,
-                    ffmpeg_bin=cfg.ffmpeg_bin,
-                    audio_stream_index=source_audio_index,
-                    below_normal=cfg.below_normal_priority,
-                    on_proc_start=_on_start,
-                    on_proc_end=_on_end,
-                )
+                try:
+                    extract_chunk_wav(
+                        input_path=chunk_source_path,
+                        chunk=chunk,
+                        out_wav=temp_wav,
+                        ffmpeg_bin=cfg.ffmpeg_bin,
+                        audio_stream_index=source_audio_index,
+                        below_normal=cfg.below_normal_priority,
+                        on_proc_start=_on_start,
+                        on_proc_end=_on_end,
+                    )
+                except EmptyAudioChunkError as exc:
+                    if chunk.index == len(chunks) - 1:
+                        print(
+                            f"{chunk_label} Warning: final chunk has no audio ({exc}); "
+                            "marking complete with 0 segments.",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        empty_result = TranscriptionResult(
+                            segments=[],
+                            detected_language=None,
+                            elapsed_sec=0.0,
+                        )
+                        store.append_chunk(state, chunk, empty_result)
+                        store.cleanup_temp()
+                        completed_set.add(chunk.index)
+                        continue
+                    raise
 
                 print(
                     f"{chunk_label} Transcribing (lang={chunk_lang}) ...",
