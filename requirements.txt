@@ -6,6 +6,18 @@
 #
 # External system binaries required (not pip-installable):
 #   1. FFmpeg & FFprobe (e.g. `choco install ffmpeg`)
-#   2. whisper.cpp Windows x64 prebuilt release (`bin/whisper/whisper-cli.exe`)
+#   2. whisper.cpp Windows x64 prebuilt release (`bin/whisper/whisper-cli.ex#e`)
+#   Download whisper-bin-x64.zip. This is the plain CPU build, which fits your i5-43#10U.
+#   Go to https://github.com/ggml-org/whisper.cpp/releases and open the latest rel##ease.
+#   download this version for low spec CPUs whisper-bin-x64.zip.
 #   3. Quantized GGML Whisper model (e.g. `models/ggml-small-q5_0.bin`)
+#   https://huggingface.co/ggerganov/whisper.cpp/tree/main
 #   4. Silero VAD GGML model (e.g. `models/ggml-silero-v5.1.2.bin`)
+#   https://huggingface.co/ggml-org/whisper-vad/tree/main
+
+#point 3 followed up info
+# | File | Used for | Size |
+# | --- | --- | --- |
+# | `ggml-small-q5_1.bin` | Default `fast` profile. This is the minimum you need. | ~180 MB |
+# | `ggml-medium-q5_0.bin` | Optional, `balanced` profile | ~540 MB |
+# | `ggml-large-v3-turbo-q5_0.bin` | Optional, `accurate` profile | ~570 MB |
