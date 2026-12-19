@@ -201,6 +201,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="0-based audio track index to transcribe (default: default-flagged or track 0).",
     )
     parser.add_argument(
+        "--prompt",
+        type=str,
+        default=None,
+        help="Initial prompt for whisper (custom vocabulary, names, jargon).",
+    )
+    parser.add_argument(
+        "--translate",
+        action="store_true",
+        help="Translate foreign speech directly to English.",
+    )
+    parser.add_argument(
         "--remux-audio",
         action="store_true",
         help="Force one-time .mka audio extraction before chunking even when duration is present.",
@@ -244,6 +255,8 @@ def _config_from_args(args: argparse.Namespace) -> PipelineConfig:
         threads=args.threads,
         beam_size=args.beam_size,
         best_of=1,
+        prompt=(args.prompt or None),
+        translate=args.translate,
         language_mode=args.lang.strip().lower(),
         formats=args.formats,
         timestamps_in_txt=args.timestamps_in_txt,
@@ -520,6 +533,8 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                     threads=cfg.threads,
                     beam_size=cfg.beam_size,
                     best_of=cfg.best_of,
+                    prompt=cfg.prompt,
+                    translate=cfg.translate,
                     vad_model_path=cfg.vad_model_path,
                     below_normal=cfg.below_normal_priority,
                     on_proc_start=_on_start,

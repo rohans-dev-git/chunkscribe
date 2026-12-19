@@ -210,6 +210,7 @@ class CheckpointStore:
             state.language_mode == "auto-lock"
             and state.locked_language is None
             and result.detected_language
+            and len(result.segments) > 0  # silent/music intros default to "en"; don't lock on them
         ):
             state.locked_language = result.detected_language
 

@@ -91,6 +91,8 @@ def run_whisper_chunk(
     beam_size: int = 1,
     best_of: int = 1,
     vad_model_path: Path | None = None,
+    prompt: str | None = None,
+    translate: bool = False,
     below_normal: bool = True,
     on_proc_start: Callable[[subprocess.Popen[str]], None] | None = None,
     on_proc_end: Callable[[], None] | None = None,
@@ -119,6 +121,10 @@ def run_whisper_chunk(
         str(output_prefix),
         "-np",
     ]
+    if prompt:
+        cmd.extend(["--prompt", prompt])
+    if translate:
+        cmd.append("--translate")
     if vad_model_path is not None and vad_model_path.is_file():
         cmd.extend(["--vad", "--vad-model", str(vad_model_path)])
 
