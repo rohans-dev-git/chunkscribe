@@ -114,6 +114,7 @@ $("go").onclick = async () => {
         profile: $("profile").value, lang: $("lang").value.trim() || "auto-lock",
         formats, audioTrack: $("track").value, forceRemux: $("remux").checked,
         deleteUpload: $("delUp").checked,
+        prompt: "", translate: $("translate").checked,
       }),
     });
     if (!r.ok) throw new Error((await r.json()).error || "Start failed");

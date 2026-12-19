@@ -46,6 +46,10 @@ class ParserTests(unittest.TestCase):
         cmd = build_command({"formats": ["srt", "bad"], "profile": "x"}, Path("a.mp4"))
         self.assertIn("srt", cmd)
         self.assertIn("fast", cmd)
+        cmd = build_command({"prompt": " Zoe ", "translate": True}, Path("a.mp4"))
+        self.assertEqual(cmd[cmd.index("--prompt") + 1], "Zoe")
+        self.assertIn("--translate", cmd)
+        self.assertNotIn("--prompt", build_command({"prompt": " "}, Path("a.mp4")))
 
 
 if __name__ == "__main__":
