@@ -23,3 +23,7 @@ Single-Command Usage
 powershell
 cd C:\Users\Administrator\Desktop\projects\chunk-scribe
 python -m chunkscribe "C:\path\to\recorded.webm" --formats txt,srt
+
+.\bin\whisper\whisper-cli.exe --help
+with the UI 
+python -m ui
