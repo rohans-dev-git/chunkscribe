@@ -106,6 +106,8 @@ class PipelineConfig:
     threads: int = 2
     beam_size: int = 1
     best_of: int = 1
+    prompt: str | None = None
+    translate: bool = False
     language_mode: str = "auto-lock"
     formats: tuple[str, ...] = ("txt",)
     timestamps_in_txt: bool = False

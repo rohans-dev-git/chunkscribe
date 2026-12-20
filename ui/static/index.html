@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>chunkscribe</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>chunkscribe <small>video → text</small></h1>
+
+  <section id="drop" tabindex="0">
+    <p><strong>Drag &amp; drop</strong> a video/audio file here</p>
+    <p>or <button type="button" id="browse" class="link">browse</button></p>
+    <input type="file" id="file" hidden>
+    <p id="fileinfo" class="muted"></p>
+  </section>
+
+  <div class="row">
+    <label class="grow">…or paste a local path (no upload copy)
+      <input type="text" id="localPath" placeholder="C:\Videos\talk.mkv">
+    </label>
+  </div>
+  <p id="flow" class="muted"></p>
+
+  <section class="opts">
+    <label>Profile
+      <select id="profile"><option value="fast">fast</option><option value="balanced">balanced</option><option value="accurate">accurate</option></select>
+    </label>
+    <label>Language
+      <input id="lang" value="auto-lock" title="auto-lock, per-chunk, or code like en">
+    </label>
+    <label>Audio track
+      <input id="track" type="number" min="0" placeholder="auto">
+    </label>
+    <button type="button" id="tracksBtn" class="link">list tracks</button>
+  </section>
+  <section class="opts">
+    <span>Formats:</span>
+    <label class="inline"><input type="checkbox" class="fmt" value="txt" checked> txt</label>
+    <label class="inline"><input type="checkbox" class="fmt" value="srt" checked> srt</label>
+    <label class="inline"><input type="checkbox" class="fmt" value="vtt"> vtt</label>
+    <label class="inline"><input type="checkbox" id="remux"> force .mka</label>
+    <label class="inline"><input type="checkbox" id="delUp" checked> delete uploaded copy after success</label>
+  </section>
+  <div class="row">
+    <label class="inline"><input type="checkbox" id="translate"> translate to English</label>
+  </div>
+  <pre id="tracks" hidden></pre>
+
+  <div class="row">
+    <button id="go" class="primary">Transcribe</button>
+    <button id="cancel" hidden>Cancel</button>
+  </div>
+
+  <section id="status" hidden>
+    <ol id="stages"></ol>
+    <div class="bar"><div id="fill"></div></div>
+    <p id="meta"></p>
+    <p id="msg" class="muted"></p>
+    <div id="results"></div>
+    <details><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

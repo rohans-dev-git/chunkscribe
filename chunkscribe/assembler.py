@@ -65,6 +65,7 @@ def iter_clean_segments(store: CheckpointStore) -> Iterator[Segment]:
     prev_emitted_text = ""
     prev_norm_key = ""
     consecutive_repeats = 0
+    last_emitted_end = 0.0
 
     for record in store.iter_chunk_records():
         overlap_leading = float(record.get("overlap_leading_sec") or 0.0)
@@ -96,18 +97,21 @@ def iter_clean_segments(store: CheckpointStore) -> Iterator[Segment]:
             norm_key = _WORD_CLEAN_RE.sub("", text).lower()
             if norm_key and norm_key == prev_norm_key:
                 consecutive_repeats += 1
-                if consecutive_repeats >= 1:
+                # Allow one genuine back-to-back repeat ("Yes." / "Yes.");
+                # drop the 3rd+ identical line (Whisper hallucination loops).
+                if consecutive_repeats >= 2:
                     continue
             else:
                 prev_norm_key = norm_key
                 consecutive_repeats = 0
 
+            # Keep cues strictly monotonic: never start before the previous cue ended.
+            start_sec = max(seg.start_sec, last_emitted_end)
+            end_sec = max(seg.end_sec, start_sec + 0.05)
+            last_emitted_end = end_sec
+
             prev_emitted_text = text
-            yield Segment(
-                start_sec=seg.start_sec,
-                end_sec=max(seg.start_sec, seg.end_sec),
-                text=text,
-            )
+            yield Segment(start_sec=start_sec, end_sec=end_sec, text=text)
 
         if segments:
             prev_chunk_end = max(prev_chunk_end, segments[-1].end_sec)
