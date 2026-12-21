@@ -1,68 +1,81 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>chunkscribe</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>chunkscribe</title>
+  <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-<main>
-  <h1>chunkscribe <small>video → text</small></h1>
+  <main>
+    <h1>chunkscribe <small>video → text</small></h1>
 
-  <section id="drop" tabindex="0">
-    <div id="dropPrompt">
-      <p><strong>Drag &amp; drop</strong> a video/audio file here</p>
-      <p>or <button type="button" id="browse" class="link">browse</button></p>
+    <section id="drop" tabindex="0">
+      <div id="dropPrompt">
+        <p><strong>Drag &amp; drop</strong> a video/audio file here</p>
+        <p>or <button type="button" id="browse" class="link">browse</button></p>
+      </div>
+      <div id="fileCard" hidden>
+        <button type="button" id="removeFile" class="x" title="Remove file" aria-label="Remove file">&times;</button>
+        <p id="fileinfo"></p>
+      </div>
+      <input type="file" id="file" hidden>
+    </section>
+
+    <p id="flow" class="muted"></p>
+
+    <section class="opts">
+      <label>Profile
+        <select id="profile">
+          <option value="fast">fast</option>
+          <option value="balanced">balanced</option>
+          <option value="accurate">accurate</option>
+        </select>
+      </label>
+      <label>Language
+        <input id="lang" value="auto-lock" title="auto-lock, per-chunk, or code like en">
+      </label>
+      <label>Audio track
+        <select id="track" disabled>
+          <option value="">select a file first</option>
+        </select>
+      </label>
+      <span id="trackInfo" class="muted"></span>
+    </section>
+    <section class="opts">
+      <span>Formats:</span>
+      <label class="inline"><input type="checkbox" class="fmt" value="txt" checked> txt</label>
+      <label class="inline"><input type="checkbox" class="fmt" value="srt" checked> srt</label>
+      <label class="inline"><input type="checkbox" class="fmt" value="vtt"> vtt</label>
+      <label class="inline"><input type="checkbox" id="remux"> force .mka</label>
+      <label class="inline"><input type="checkbox" id="delUp" checked> delete uploaded copy after success</label>
+    </section>
+    <div class="row">
+      <!-- <label class="inline"><input type="checkbox" id="translate"> translate to English</label> -->
     </div>
-    <div id="fileCard" hidden>
-      <button type="button" id="removeFile" class="x" title="Remove file" aria-label="Remove file">&times;</button>
-      <p id="fileinfo"></p>
+
+    <div class="row">
+      <button id="go" class="primary">Transcribe</button>
+      <button id="cancel" hidden>Cancel</button>
     </div>
-    <input type="file" id="file" hidden>
-  </section>
 
-  <p id="flow" class="muted"></p>
-
-  <section class="opts">
-    <label>Profile
-      <select id="profile"><option value="fast">fast</option><option value="balanced">balanced</option><option value="accurate">accurate</option></select>
-    </label>
-    <label>Language
-      <input id="lang" value="auto-lock" title="auto-lock, per-chunk, or code like en">
-    </label>
-    <label>Audio track
-      <input id="track" type="number" min="0" placeholder="auto">
-    </label>
-    <button type="button" id="tracksBtn" class="link">list tracks</button>
-  </section>
-  <section class="opts">
-    <span>Formats:</span>
-    <label class="inline"><input type="checkbox" class="fmt" value="txt" checked> txt</label>
-    <label class="inline"><input type="checkbox" class="fmt" value="srt" checked> srt</label>
-    <label class="inline"><input type="checkbox" class="fmt" value="vtt"> vtt</label>
-    <label class="inline"><input type="checkbox" id="remux"> force .mka</label>
-    <label class="inline"><input type="checkbox" id="delUp" checked> delete uploaded copy after success</label>
-  </section>
-  <div class="row">
-    <label class="inline"><input type="checkbox" id="translate"> translate to English</label>
-  </div>
-  <pre id="tracks" hidden></pre>
-
-  <div class="row">
-    <button id="go" class="primary">Transcribe</button>
-    <button id="cancel" hidden>Cancel</button>
-  </div>
-
-  <section id="status" hidden>
-    <ol id="stages"></ol>
-    <div class="bar"><div id="fill"></div></div>
-    <p id="meta"></p>
-    <p id="msg" class="muted"></p>
-    <div id="results"></div>
-    <details><summary>Log</summary><pre id="log"></pre></details>
-  </section>
-</main>
-<script src="app.js"></script>
+    <section id="status" hidden>
+      <ol id="stages"></ol>
+      <div class="bar">
+        <div id="fill"></div>
+      </div>
+      <p id="meta"></p>
+      <p id="msg" class="muted"></p>
+      <div id="results"></div>
+      <details>
+        <summary>Log</summary>
+        <pre id="log"></pre>
+      </details>
+    </section>
+  </main>
+  <script src="app.js"></script>
 </body>
+
 </html>

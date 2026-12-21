@@ -16,17 +16,53 @@ function showFlow(name) {
     : `.${e}: direct → txt/srt (auto .mka conversion only if the duration is missing)`;
 }
 
-function pick(f) {
+let curXhr = null;
+let pickId = 0;
+
+function resetTracks(text) {
+  const t = $("track");
+  t.innerHTML = `<option value="">${text}</option>`;
+  t.disabled = true;
+  $("trackInfo").textContent = "";
+}
+
+async function pick(f) {
+  const myId = ++pickId;
+  if (curXhr) { curXhr.abort(); curXhr = null; }
+  if (uploadedName && !f) fetch("/api/discard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: uploadedName }) });
   picked = f; uploadedName = null;
   $("fileinfo").textContent = f ? `${f.name} · ${fmtSize(f.size)}` : "";
   $("dropPrompt").hidden = !!f;
   $("fileCard").hidden = !f;
   if (!f) $("file").value = "";
   showFlow(f && f.name);
+  resetTracks(f ? "inspecting…" : "select a file first");
+  $("go").disabled = true;
+  if (!f) return;
+  try {
+    const name = await upload(f, (p) => { if (myId === pickId) $("trackInfo").textContent = `uploading ${p.toFixed(0)}%`; });
+    if (myId !== pickId) return;
+    uploadedName = name;
+    $("trackInfo").textContent = "inspecting audio tracks…";
+    const j = await (await fetch("/api/tracks?file=" + encodeURIComponent(name))).json();
+    if (myId !== pickId) return;
+    if (j.error) throw new Error(j.error);
+    const n = j.tracks.length;
+    if (!n) { resetTracks("no audio found"); $("trackInfo").textContent = "No audio track detected in this file."; return; }
+    const t = $("track");
+    t.innerHTML = j.tracks.map((x) => `<option value="${x.index}">${x.label}</option>`).join("");
+    t.value = String(j.default);
+    t.disabled = n < 2;
+    $("trackInfo").textContent = n === 1 ? "1 audio track detected" : `${n} audio tracks detected — choose one`;
+    if (typeof modelsOk === "undefined" || modelsOk) $("go").disabled = false;
+  } catch (err) {
+    if (myId !== pickId || err.message === "aborted") return;
+    resetTracks("inspect failed");
+    $("trackInfo").textContent = err.message;
+  }
 }
-$("removeFile").onclick = () => { if (!$("go").disabled) pick(null); };
-function _unused() {
-}
+let modelsOk = true;
+$("removeFile").onclick = () => { if ($("cancel").hidden) pick(null); };
 
 const drop = $("drop");
 $("browse").onclick = () => $("file").click();
@@ -36,17 +72,15 @@ $("file").onchange = (e) => pick(e.target.files[0]);
 drop.addEventListener("drop", (e) => { if (!picked && e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
 $("remux").onchange = () => showFlow(picked ? picked.name : "");
 
-function upload(file) {
+function upload(file, onProgress) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
+    curXhr = x;
     x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
     x.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        const p = (100 * e.loaded) / e.total;
-        $("fill").className = ""; $("fill").style.width = p + "%";
-        $("meta").textContent = `Uploading… ${p.toFixed(0)}% (${fmtSize(e.loaded)} / ${fmtSize(e.total)})`;
-      }
+      if (e.lengthComputable && onProgress) onProgress((100 * e.loaded) / e.total);
     };
+    x.onabort = () => reject(new Error("aborted"));
     x.onload = () => x.status === 200 ? resolve(JSON.parse(x.responseText).file) : reject(new Error("Upload failed"));
     x.onerror = () => reject(new Error("Upload failed"));
     x.send(file);
@@ -94,7 +128,8 @@ function listen(usingUpload) {
     if (s.status === "idle") return;
     render(s, usingUpload);
     if (["done", "error", "cancelled"].includes(s.status)) {
-      es.close(); $("go").disabled = false; $("cancel").hidden = true;
+      es.close(); $("go").disabled = !picked || !modelsOk; $("cancel").hidden = true;
+      if (s.status === "done" && $("delUp").checked) uploadedName = null; // server removed the copy
     }
   };
   es.onerror = () => { /* stream closes at end; ignore */ };
@@ -107,16 +142,17 @@ $("go").onclick = async () => {
   $("go").disabled = true; $("status").hidden = false; $("results").innerHTML = ""; $("cancel").hidden = false;
   const usingUpload = true;
   try {
-    if (usingUpload) {
+    if (!uploadedName) {
       renderStages({ stage: "upload", status: "running" }, true);
-      uploadedName = await upload(picked);
+      $("meta").textContent = "Uploading…";
+      uploadedName = await upload(picked, (p) => { $("fill").className = ""; $("fill").style.width = p + "%"; $("meta").textContent = `Uploading… ${p.toFixed(0)}%`; });
     }
     const r = await fetch("/api/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         file: uploadedName, localPath: "",
         profile: $("profile").value, lang: $("lang").value.trim() || "auto-lock",
-        formats, audioTrack: $("track").value, forceRemux: $("remux").checked,
+        formats, audioTrack: $("track").disabled ? "" : $("track").value, forceRemux: $("remux").checked,
         deleteUpload: $("delUp").checked,
         prompt: "", translate: $("translate").checked,
       }),
@@ -141,7 +177,7 @@ fetch("/api/profiles").then((r) => r.json()).then((p) => {
     if (ok && !firstOk) firstOk = o.value;
   });
   if (firstOk && sel.selectedOptions[0].disabled) sel.value = firstOk;
-  if (!firstOk) { $("go").disabled = true; $("msg").textContent = "No Whisper model found in models/"; $("status").hidden = false; }
+  if (!firstOk) { modelsOk = false; $("go").disabled = true; $("msg").textContent = "No Whisper model found in models/"; $("status").hidden = false; }
 });
 
 $("cancel").onclick = () => fetch("/api/cancel", { method: "POST" });

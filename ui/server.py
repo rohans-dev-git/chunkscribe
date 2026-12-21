@@ -161,14 +161,23 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _tracks(self, q):
-        path = self._resolve_input(q.get("file", [""])[0], q.get("path", [""])[0])
+        path = self._resolve_input(q.get("file", [""])[0], "")
         if not path:
             return self._json({"error": "file not found"}, 404)
         try:
-            r = subprocess.run([sys.executable, "-m", "chunkscribe", str(path), "--list-tracks"],
-                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=60)
-            self._json({"text": r.stdout or r.stderr})
+            from chunkscribe.media import format_audio_stream, probe_media, select_audio_stream
+
+            info = probe_media(path)
+            if not info.audio_streams:
+                return self._json({"tracks": [], "default": None, "container": info.container})
+            default = select_audio_stream(info, None).audio_index
+            self._json({
+                "container": info.container,
+                "duration": info.duration_sec,
+                "default": default,
+                "tracks": [{"index": s.audio_index, "label": format_audio_stream(s)}
+                           for s in info.audio_streams],
+            })
         except Exception as exc:  # noqa: BLE001
             self._json({"error": str(exc)}, 500)
 
@@ -223,6 +232,14 @@ class Handler(BaseHTTPRequestHandler):
                 daemon=True,
             ).start()
             return self._json({"ok": True})
+        if u.path == "/api/discard":
+            name = _safe_name(self._body().get("file", ""))
+            if not (_job and _job.status == "running"):
+                try:
+                    (UPLOADS / name).unlink()
+                except OSError:
+                    pass
+            return self._json({"ok": True})
         if u.path == "/api/cancel":
             _cancel = True
             if _proc and _proc.poll() is None:
@@ -244,3 +261,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from ui.parser import JobState
 from ui.server import _safe_name, build_command
