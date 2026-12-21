@@ -418,6 +418,7 @@ def extract_chunk_wav(
     out_wav: Path,
     ffmpeg_bin: str = "ffmpeg",
     audio_stream_index: int = 0,
+    enhance_audio: bool = False,
     below_normal: bool = True,
     on_proc_start: Callable[[subprocess.Popen[str]], None] | None = None,
     on_proc_end: Callable[[], None] | None = None,
@@ -444,6 +445,10 @@ def extract_chunk_wav(
         "-map",
         f"0:a:{audio_stream_index}",
         "-vn",
+    ]
+    if enhance_audio:
+        cmd.extend(["-af", "highpass=f=80,dynaudnorm"])
+    cmd.extend([
         "-ac",
         "1",
         "-ar",
@@ -451,7 +456,7 @@ def extract_chunk_wav(
         "-c:a",
         "pcm_s16le",
         str(out_wav),
-    ]
+    ])
 
     proc = subprocess.Popen(
         cmd,

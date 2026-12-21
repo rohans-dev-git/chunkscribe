@@ -88,10 +88,13 @@ def run_whisper_chunk(
     *,
     language: str = "auto",
     threads: int = 2,
-    beam_size: int = 1,
+    beam_size: int = 3,
     best_of: int = 1,
+    max_context: int = 0,
+    suppress_nst: bool = True,
     vad_model_path: Path | None = None,
     prompt: str | None = None,
+    carry_initial_prompt: bool = True,
     translate: bool = False,
     below_normal: bool = True,
     on_proc_start: Callable[[subprocess.Popen[str]], None] | None = None,
@@ -114,6 +117,8 @@ def run_whisper_chunk(
         str(beam_size),
         "-bo",
         str(best_of),
+        "-mc",
+        str(max_context),
         "-l",
         language,
         "-oj",
@@ -121,12 +126,24 @@ def run_whisper_chunk(
         str(output_prefix),
         "-np",
     ]
+    if suppress_nst:
+        cmd.append("-sns")
     if prompt:
         cmd.extend(["--prompt", prompt])
+        if carry_initial_prompt:
+            cmd.append("--carry-initial-prompt")
     if translate:
         cmd.append("--translate")
     if vad_model_path is not None and vad_model_path.is_file():
-        cmd.extend(["--vad", "--vad-model", str(vad_model_path)])
+        cmd.extend([
+            "--vad",
+            "--vad-model",
+            str(vad_model_path),
+            "--vad-speech-pad-ms",
+            "200",
+            "--vad-min-silence-duration-ms",
+            "300",
+        ])
 
     start_wall = time.monotonic()
     proc = subprocess.Popen(

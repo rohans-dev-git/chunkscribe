@@ -16,6 +16,7 @@ from .config import (
     DEFAULT_WORK_DIR,
     KNOWN_MEDIA_EXTENSIONS,
     MODEL_PROFILES,
+    SCRIPT_STYLE_PROMPTS,
     SUPPORTED_FORMATS,
     PipelineConfig,
     is_known_media_file,
@@ -138,8 +139,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--beam-size",
         type=int,
-        default=1,
-        help="Beam size for decoding (default: 1 = greedy, fastest & lowest RAM).",
+        default=3,
+        help="Beam size for decoding (default: 3; use 5 for max accuracy or 1 for fastest greedy).",
+    )
+    parser.add_argument(
+        "--max-context",
+        type=int,
+        default=0,
+        help="Max previous text tokens carried between 30s windows (default: 0 to prevent hallucination spirals).",
     )
     parser.add_argument(
         "--formats",
@@ -207,6 +214,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Initial prompt for whisper (custom vocabulary, names, jargon).",
     )
     parser.add_argument(
+        "--script-style",
+        choices=tuple(SCRIPT_STYLE_PROMPTS.keys()),
+        default="auto",
+        help=(
+            "Script style anchor carried across windows via --carry-initial-prompt: "
+            "auto (none), devanagari, hinglish (mixed Devanagari+English), or romanized."
+        ),
+    )
+    parser.add_argument(
+        "--no-carry-prompt",
+        action="store_true",
+        help="Do not pass --carry-initial-prompt when a prompt/script-style is set.",
+    )
+    parser.add_argument(
+        "--enhance-audio",
+        action="store_true",
+        help="Apply FFmpeg speech conditioning (highpass=80Hz + dynaudnorm) when extracting chunks.",
+    )
+    parser.add_argument(
         "--translate",
         action="store_true",
         help="Translate foreign speech directly to English.",
@@ -238,8 +264,14 @@ def _config_from_args(args: argparse.Namespace) -> PipelineConfig:
         raise ValueError("--threads must be >= 1.")
     if args.beam_size < 1:
         raise ValueError("--beam-size must be >= 1.")
+    if args.max_context < -1:
+        raise ValueError("--max-context must be >= -1.")
     if args.audio_track is not None and args.audio_track < 0:
         raise ValueError("--audio-track must be >= 0.")
+
+    style_prompt = SCRIPT_STYLE_PROMPTS.get(args.script_style, "")
+    user_prompt = (args.prompt or "").strip()
+    combined_prompt = " ".join(p for p in (style_prompt, user_prompt) if p) or None
 
     return PipelineConfig(
         input_path=args.input.expanduser().resolve(),
@@ -255,8 +287,12 @@ def _config_from_args(args: argparse.Namespace) -> PipelineConfig:
         threads=args.threads,
         beam_size=args.beam_size,
         best_of=1,
-        prompt=(args.prompt or None),
+        max_context=args.max_context,
+        suppress_nst=True,
+        prompt=combined_prompt,
+        carry_initial_prompt=not args.no_carry_prompt,
         translate=args.translate,
+        enhance_audio=args.enhance_audio,
         language_mode=args.lang.strip().lower(),
         formats=args.formats,
         timestamps_in_txt=args.timestamps_in_txt,
@@ -496,6 +532,7 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                         out_wav=temp_wav,
                         ffmpeg_bin=cfg.ffmpeg_bin,
                         audio_stream_index=source_audio_index,
+                        enhance_audio=cfg.enhance_audio,
                         below_normal=cfg.below_normal_priority,
                         on_proc_start=_on_start,
                         on_proc_end=_on_end,
@@ -533,7 +570,10 @@ def run_pipeline(cfg: PipelineConfig) -> int:
                     threads=cfg.threads,
                     beam_size=cfg.beam_size,
                     best_of=cfg.best_of,
+                    max_context=cfg.max_context,
+                    suppress_nst=cfg.suppress_nst,
                     prompt=cfg.prompt,
+                    carry_initial_prompt=cfg.carry_initial_prompt,
                     translate=cfg.translate,
                     vad_model_path=cfg.vad_model_path,
                     below_normal=cfg.below_normal_priority,

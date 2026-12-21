@@ -37,6 +37,14 @@
       <label>Language
         <input id="lang" value="auto-lock" title="auto-lock, per-chunk, or code like en">
       </label>
+      <label>Script style
+        <select id="scriptStyle" title="Steers Whisper script via --carry-initial-prompt">
+          <option value="auto">auto</option>
+          <option value="devanagari">Devanagari (Hindi)</option>
+          <option value="hinglish">Hinglish (mixed)</option>
+          <option value="romanized">Romanized (English letters)</option>
+        </select>
+      </label>
       <label>Audio track
         <select id="track" disabled>
           <option value="">select a file first</option>
@@ -50,6 +58,7 @@
       <label class="inline"><input type="checkbox" class="fmt" value="srt" checked> srt</label>
       <label class="inline"><input type="checkbox" class="fmt" value="vtt"> vtt</label>
       <label class="inline"><input type="checkbox" id="remux"> force .mka</label>
+      <label class="inline"><input type="checkbox" id="enhanceAudio"> enhance audio</label>
       <label class="inline"><input type="checkbox" id="delUp" checked> delete uploaded copy after success</label>
     </section>
     <div class="row">

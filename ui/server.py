@@ -55,6 +55,11 @@ def build_command(opts: dict, input_path: Path) -> list[str]:
         cmd += ["--audio-track", str(int(opts["audioTrack"]))]
     if opts.get("forceRemux"):
         cmd.append("--remux-audio")
+    if opts.get("enhanceAudio"):
+        cmd.append("--enhance-audio")
+    script_style = str(opts.get("scriptStyle") or "auto")
+    if script_style in ("devanagari", "hinglish", "romanized"):
+        cmd += ["--script-style", script_style]
     prompt = str(opts.get("prompt") or "").strip()
     if prompt:
         cmd += ["--prompt", prompt]

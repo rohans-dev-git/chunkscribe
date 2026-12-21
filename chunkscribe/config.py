@@ -14,6 +14,13 @@ DEFAULT_WORK_DIR = PROJECT_ROOT / "work"
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "output"
 
 DEFAULT_VAD_MODEL_FILENAME = "ggml-silero-v5.1.2.bin"
+
+SCRIPT_STYLE_PROMPTS: dict[str, str] = {
+    "auto": "",
+    "devanagari": "नमस्ते, आज हम इस विषय पर विस्तार से बात करेंगे।",
+    "hinglish": "नमस्ते, आज के session में हम practical steps और breathing techniques के बारे में बात करेंगे।",
+    "romanized": "Namaste, aaj ke session mein hum is topic ke baare mein baat karenge.",
+}
 SUPPORTED_FORMATS = ("txt", "srt", "vtt")
 
 KNOWN_VIDEO_EXTENSIONS = (
@@ -104,10 +111,14 @@ class PipelineConfig:
     chunk_duration_sec: float = 600.0
     overlap_sec: float = 2.5
     threads: int = 2
-    beam_size: int = 1
+    beam_size: int = 3
     best_of: int = 1
+    max_context: int = 0
+    suppress_nst: bool = True
     prompt: str | None = None
+    carry_initial_prompt: bool = True
     translate: bool = False
+    enhance_audio: bool = False
     language_mode: str = "auto-lock"
     formats: tuple[str, ...] = ("txt",)
     timestamps_in_txt: bool = False

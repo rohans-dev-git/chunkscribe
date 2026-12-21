@@ -153,6 +153,7 @@ $("go").onclick = async () => {
         file: uploadedName, localPath: "",
         profile: $("profile").value, lang: $("lang").value.trim() || "auto-lock",
         formats, audioTrack: $("track").disabled ? "" : $("track").value, forceRemux: $("remux").checked,
+        enhanceAudio: $("enhanceAudio").checked, scriptStyle: $("scriptStyle").value,
         deleteUpload: $("delUp").checked,
         prompt: "", translate: !!($("translate") && $("translate").checked),
       }),

@@ -14,6 +14,39 @@ _WORD_CLEAN_RE = re.compile(r"[^\w]+", re.UNICODE)
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+def _char_script(ch: str) -> str | None:
+    """Return a coarse script bucket for letters, or None for digits/punctuation."""
+    cp = ord(ch)
+    if (0x0041 <= cp <= 0x007A) or (0x00C0 <= cp <= 0x024F):
+        return "latin"
+    if 0x0900 <= cp <= 0x097F:
+        return "devanagari"
+    if (0xAC00 <= cp <= 0xD7AF) or (0x1100 <= cp <= 0x11FF) or (0x3130 <= cp <= 0x318F):
+        return "hangul"
+    if 0x0590 <= cp <= 0x05FF:
+        return "hebrew"
+    if (0x0600 <= cp <= 0x06FF) or (0x0750 <= cp <= 0x077F):
+        return "arabic"
+    if (0x4E00 <= cp <= 0x9FFF) or (0x3040 <= cp <= 0x30FF):
+        return "cjk"
+    if 0x0400 <= cp <= 0x04FF:
+        return "cyrillic"
+    return None
+
+
+def is_corrupted_segment(text: str) -> bool:
+    """Detect broken UTF-8 (\ufffd) or impossible mixed-script hallucination bursts."""
+    if "\ufffd" in text:
+        return True
+    scripts = {s for ch in text if (s := _char_script(ch)) is not None}
+    # Devanagari mixed with Hangul/Hebrew/CJK/Cyrillic or 3+ scripts in one cue = token collapse
+    if len(scripts) >= 3:
+        return True
+    if "devanagari" in scripts and (scripts - {"devanagari", "latin"}):
+        return True
+    return False
+
+
 def _normalize_text(text: str) -> str:
     return _WHITESPACE_RE.sub(" ", text).strip()
 
@@ -77,7 +110,7 @@ def iter_clean_segments(store: CheckpointStore) -> Iterator[Segment]:
         segments = store.segments_from_record(record)
         for seg in segments:
             text = _normalize_text(seg.text)
-            if not text:
+            if not text or is_corrupted_segment(text):
                 continue
 
             # Drop segments that fall inside the already-covered overlap window
