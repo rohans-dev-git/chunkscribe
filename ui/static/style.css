@@ -6,6 +6,10 @@ h1{font-size:22px;margin:0 0 16px}h1 small{color:var(--mut);font-weight:400;font
 #drop{border:2px dashed var(--bd);border-radius:12px;padding:28px;text-align:center;background:var(--card);transition:.15s}
 #drop.over{border-color:var(--acc);background:#1b2233}
 #drop p{margin:4px 0}
+#drop{position:relative}
+#fileCard p{margin:0;padding-right:28px;word-break:break-all}
+button.x{position:absolute;top:8px;right:10px;width:28px;height:28px;padding:0;line-height:1;font-size:20px;border-radius:50%}
+button.x:hover{border-color:var(--err);color:var(--err)}
 .muted{color:var(--mut)}
 .row{display:flex;gap:10px;margin:12px 0;align-items:end}.grow{flex:1}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:4px}

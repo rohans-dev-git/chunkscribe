@@ -17,9 +17,15 @@ function showFlow(name) {
 }
 
 function pick(f) {
-  picked = f; uploadedName = null; $("localPath").value = "";
+  picked = f; uploadedName = null;
   $("fileinfo").textContent = f ? `${f.name} · ${fmtSize(f.size)}` : "";
+  $("dropPrompt").hidden = !!f;
+  $("fileCard").hidden = !f;
+  if (!f) $("file").value = "";
   showFlow(f && f.name);
+}
+$("removeFile").onclick = () => { if (!$("go").disabled) pick(null); };
+function _unused() {
 }
 
 const drop = $("drop");
@@ -27,9 +33,8 @@ $("browse").onclick = () => $("file").click();
 $("file").onchange = (e) => pick(e.target.files[0]);
 ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => { if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
-$("localPath").oninput = () => { if ($("localPath").value) { picked = null; $("fileinfo").textContent = ""; } showFlow($("localPath").value.trim().replace(/"/g, "")); };
-$("remux").onchange = () => showFlow(picked ? picked.name : $("localPath").value);
+drop.addEventListener("drop", (e) => { if (!picked && e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+$("remux").onchange = () => showFlow(picked ? picked.name : "");
 
 function upload(file) {
   return new Promise((resolve, reject) => {
@@ -96,12 +101,11 @@ function listen(usingUpload) {
 }
 
 $("go").onclick = async () => {
-  const localPath = $("localPath").value.trim().replace(/^"|"$/g, "");
-  if (!picked && !localPath) { alert("Choose a file or paste a local path."); return; }
+  if (!picked) { alert("Choose a file first."); return; }
   const formats = [...document.querySelectorAll(".fmt:checked")].map((c) => c.value);
   if (!formats.length) { alert("Select at least one output format."); return; }
   $("go").disabled = true; $("status").hidden = false; $("results").innerHTML = ""; $("cancel").hidden = false;
-  const usingUpload = !localPath;
+  const usingUpload = true;
   try {
     if (usingUpload) {
       renderStages({ stage: "upload", status: "running" }, true);
@@ -110,7 +114,7 @@ $("go").onclick = async () => {
     const r = await fetch("/api/start", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        file: uploadedName, localPath: usingUpload ? "" : localPath,
+        file: uploadedName, localPath: "",
         profile: $("profile").value, lang: $("lang").value.trim() || "auto-lock",
         formats, audioTrack: $("track").value, forceRemux: $("remux").checked,
         deleteUpload: $("delUp").checked,
@@ -125,13 +129,26 @@ $("go").onclick = async () => {
   }
 };
 
+// Enable only profiles whose model file is installed in models/
+fetch("/api/profiles").then((r) => r.json()).then((p) => {
+  const sel = $("profile");
+  let firstOk = null;
+  [...sel.options].forEach((o) => {
+    const info = p[o.value];
+    const ok = info && info.installed;
+    o.disabled = !ok;
+    o.textContent = ok ? o.value : `${o.value} (not installed: ${info ? info.file : "?"})`;
+    if (ok && !firstOk) firstOk = o.value;
+  });
+  if (firstOk && sel.selectedOptions[0].disabled) sel.value = firstOk;
+  if (!firstOk) { $("go").disabled = true; $("msg").textContent = "No Whisper model found in models/"; $("status").hidden = false; }
+});
+
 $("cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
 
 $("tracksBtn").onclick = async () => {
-  const localPath = $("localPath").value.trim().replace(/^"|"$/g, "");
   let q;
-  if (localPath) q = "path=" + encodeURIComponent(localPath);
-  else if (picked) { $("tracks").hidden = false; $("tracks").textContent = "Uploading to inspect…"; uploadedName = await upload(picked); q = "file=" + encodeURIComponent(uploadedName); }
+  if (picked) { $("tracks").hidden = false; $("tracks").textContent = "Uploading to inspect…"; uploadedName = await upload(picked); q = "file=" + encodeURIComponent(uploadedName); }
   else return;
   const r = await fetch("/api/tracks?" + q);
   const j = await r.json();

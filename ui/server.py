@@ -33,8 +33,20 @@ def _safe_name(name: str) -> str:
     return name or "upload"
 
 
+def available_profiles() -> dict:
+    from chunkscribe.config import DEFAULT_MODELS_DIR, MODEL_PROFILES
+
+    out = {}
+    for name, prof in MODEL_PROFILES.items():
+        f = DEFAULT_MODELS_DIR / prof.filename
+        out[name] = {"file": prof.filename, "installed": f.is_file() and f.stat().st_size > 0}
+    return out
+
+
 def build_command(opts: dict, input_path: Path) -> list[str]:
     fmts = [f for f in opts.get("formats", ["txt", "srt"]) if f in ("txt", "srt", "vtt")] or ["txt", "srt"]
+    if not available_profiles().get(opts.get("profile", "fast"), {}).get("installed"):
+        raise ValueError(f"Model for profile '{opts.get('profile')}' is not installed in models/")
     cmd = [sys.executable, "-u", "-m", "chunkscribe", str(input_path),
            "--profile", opts.get("profile", "fast") if opts.get("profile") in ("fast", "balanced", "accurate") else "fast",
            "--lang", str(opts.get("lang") or "auto-lock"),
@@ -117,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/download":
             name = _safe_name(q.get("name", [""])[0])
             return self._file(OUTPUT / name, download=True)
+        if u.path == "/api/profiles":
+            return self._json(available_profiles())
         if u.path == "/api/tracks":
             return self._tracks(q)
         rel = "index.html" if u.path in ("/", "") else u.path.lstrip("/")
@@ -194,13 +208,17 @@ class Handler(BaseHTTPRequestHandler):
             path = self._resolve_input(opts.get("file", ""), opts.get("localPath", ""))
             if not path:
                 return self._json({"error": "Input file not found"}, 400)
+            try:
+                cmd = build_command(opts, path)
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, 400)
             _cancel = False
             with _lock:
                 _job = JobState(status="running")
                 _job.uses_mka = False
             threading.Thread(
                 target=_run,
-                args=(build_command(opts, path), path if is_upload else None,
+                args=(cmd, path if is_upload else None,
                       bool(opts.get("deleteUpload", True))),
                 daemon=True,
             ).start()

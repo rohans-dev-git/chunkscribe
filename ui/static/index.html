@@ -11,17 +11,17 @@
   <h1>chunkscribe <small>video → text</small></h1>
 
   <section id="drop" tabindex="0">
-    <p><strong>Drag &amp; drop</strong> a video/audio file here</p>
-    <p>or <button type="button" id="browse" class="link">browse</button></p>
+    <div id="dropPrompt">
+      <p><strong>Drag &amp; drop</strong> a video/audio file here</p>
+      <p>or <button type="button" id="browse" class="link">browse</button></p>
+    </div>
+    <div id="fileCard" hidden>
+      <button type="button" id="removeFile" class="x" title="Remove file" aria-label="Remove file">&times;</button>
+      <p id="fileinfo"></p>
+    </div>
     <input type="file" id="file" hidden>
-    <p id="fileinfo" class="muted"></p>
   </section>
 
-  <div class="row">
-    <label class="grow">…or paste a local path (no upload copy)
-      <input type="text" id="localPath" placeholder="C:\Videos\talk.mkv">
-    </label>
-  </div>
   <p id="flow" class="muted"></p>
 
   <section class="opts">

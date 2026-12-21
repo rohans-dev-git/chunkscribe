@@ -1,10 +1,16 @@
-import unittest
+﻿import unittest
 
 from ui.parser import JobState
 from ui.server import _safe_name, build_command
 from pathlib import Path
 
 
+from unittest import mock
+
+ALL = {k: {"file": k, "installed": True} for k in ("fast", "balanced", "accurate")}
+
+
+@mock.patch("ui.server.available_profiles", lambda: ALL)
 class ParserTests(unittest.TestCase):
     def test_direct_flow(self):
         j = JobState(status="running")
@@ -43,7 +49,7 @@ class ParserTests(unittest.TestCase):
 
     def test_helpers(self):
         self.assertEqual(_safe_name("..\\..\\evil:name.mp4"), "evil_name.mp4")
-        cmd = build_command({"formats": ["srt", "bad"], "profile": "x"}, Path("a.mp4"))
+        cmd = build_command({"formats": ["srt", "bad"], "profile": "fast"}, Path("a.mp4"))
         self.assertIn("srt", cmd)
         self.assertIn("fast", cmd)
         cmd = build_command({"prompt": " Zoe ", "translate": True}, Path("a.mp4"))
@@ -54,3 +60,4 @@ class ParserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
