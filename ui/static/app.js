@@ -154,7 +154,7 @@ $("go").onclick = async () => {
         profile: $("profile").value, lang: $("lang").value.trim() || "auto-lock",
         formats, audioTrack: $("track").disabled ? "" : $("track").value, forceRemux: $("remux").checked,
         deleteUpload: $("delUp").checked,
-        prompt: "", translate: $("translate").checked,
+        prompt: "", translate: !!($("translate") && $("translate").checked),
       }),
     });
     if (!r.ok) throw new Error((await r.json()).error || "Start failed");
@@ -181,12 +181,3 @@ fetch("/api/profiles").then((r) => r.json()).then((p) => {
 });
 
 $("cancel").onclick = () => fetch("/api/cancel", { method: "POST" });
-
-$("tracksBtn").onclick = async () => {
-  let q;
-  if (picked) { $("tracks").hidden = false; $("tracks").textContent = "Uploading to inspect…"; uploadedName = await upload(picked); q = "file=" + encodeURIComponent(uploadedName); }
-  else return;
-  const r = await fetch("/api/tracks?" + q);
-  const j = await r.json();
-  $("tracks").hidden = false; $("tracks").textContent = j.text || j.error;
-};
